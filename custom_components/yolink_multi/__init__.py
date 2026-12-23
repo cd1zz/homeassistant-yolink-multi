@@ -204,9 +204,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     else device_identifier
                 )
                 if device_coordinators.get(device_id) is None:
-                    device_registry.async_update_device(
-                        device_entry.id, remove_config_entry_id=entry.entry_id
-                    )
+                    device_registry.async_remove_device(device_entry.id)
+                    break
                 elif home_id and device_identifier == device_id:
                     # Device registered before identifiers were prefixed with
                     # home_id; migrate in place so entities keep their device
@@ -224,9 +223,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     else:
                         # A prefixed duplicate already exists; drop the
                         # legacy device in favor of it.
-                        device_registry.async_update_device(
-                            device_entry.id, remove_config_entry_id=entry.entry_id
-                        )
+                        device_registry.async_remove_device(device_entry.id)
+                        break
 
     # Set up platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
