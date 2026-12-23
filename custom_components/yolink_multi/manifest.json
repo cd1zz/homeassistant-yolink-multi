@@ -9,5 +9,5 @@
   "issue_tracker": "https://github.com/cd1zz/homeassistant-yolink-multi/issues",
   "loggers": ["yolink"],
   "requirements": ["yolink-api>=0.6.5"],
-  "version": "1.2.0"
+  "version": "1.2.1"
 }
