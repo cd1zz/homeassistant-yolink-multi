@@ -31,6 +31,20 @@
       "reauth_successful": "Reauthentication successful."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Deleted devices",
+        "description": "These devices were deleted from Home Assistant and are skipped when the integration loads. Untick a device to bring it back.",
+        "data": {
+          "ignored_devices": "Keep deleted"
+        }
+      }
+    },
+    "abort": {
+      "no_deleted_devices": "No devices have been deleted from this home."
+    }
+  },
   "device_automation": {
     "trigger_type": {
       "button_1_long_press": "Button_1 (long press)",

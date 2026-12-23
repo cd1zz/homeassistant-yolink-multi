@@ -10,11 +10,25 @@ from typing import Any
 import voluptuous as vol
 from yolink.exception import YoLinkAuthFailError
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import YoLinkUACAuth
-from .const import CONF_HOME_ID, CONF_HOME_NAME, CONF_SECRET_KEY, CONF_UAID, DOMAIN
+from .const import (
+    CONF_HOME_ID,
+    CONF_HOME_NAME,
+    CONF_IGNORED_DEVICES,
+    CONF_SECRET_KEY,
+    CONF_UAID,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +43,12 @@ class YoLinkMultiHomeConfigFlow(ConfigFlow, domain=DOMAIN):
     """
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow."""
+        return YoLinkMultiHomeOptionsFlow()
 
     async def _async_validate_credentials(
         self, uaid: str, secret_key: str
@@ -177,4 +197,48 @@ class YoLinkMultiHomeConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "home_name": reauth_entry.data.get(CONF_HOME_NAME, "YoLink Home"),
             },
+        )
+
+
+class YoLinkMultiHomeOptionsFlow(OptionsFlow):
+    """Restore devices that were deleted from Home Assistant."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """List deleted devices; unticking one brings it back."""
+        ignored: list[str] = list(
+            self.config_entry.options.get(CONF_IGNORED_DEVICES, [])
+        )
+        if not ignored:
+            return self.async_abort(reason="no_deleted_devices")
+
+        if user_input is not None:
+            keep = set(user_input.get(CONF_IGNORED_DEVICES, []))
+            return self.async_create_entry(
+                data={
+                    **self.config_entry.options,
+                    CONF_IGNORED_DEVICES: [d for d in ignored if d in keep],
+                }
+            )
+
+        names: dict[str, str] = {}
+        store = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        if store is not None:
+            for device in store.home_instance.get_devices():
+                names[device.device_id] = device.device_name
+        choices = {
+            device_id: f"{names.get(device_id, 'No longer on account')} ({device_id})"
+            for device_id in ignored
+        }
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_IGNORED_DEVICES, default=ignored
+                    ): cv.multi_select(choices)
+                }
+            ),
         )
