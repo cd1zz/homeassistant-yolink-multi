@@ -7,6 +7,8 @@ CONF_UAID = "uaid"
 CONF_SECRET_KEY = "secret_key"
 CONF_HOME_ID = "home_id"
 CONF_HOME_NAME = "home_name"
+# Entry option: YoLink device ids the user deleted from HA; skipped on setup
+CONF_IGNORED_DEVICES = "ignored_devices"
 MANUFACTURER = "YoLink"
 ATTR_DEVICE_STATE = "state"
 ATTR_LORA_INFO = "loraInfo"

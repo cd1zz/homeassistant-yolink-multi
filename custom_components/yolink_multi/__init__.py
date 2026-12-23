@@ -27,6 +27,7 @@ from . import api
 from .const import (
     ATTR_LORA_INFO,
     CONF_HOME_ID,
+    CONF_IGNORED_DEVICES,
     CONF_SECRET_KEY,
     CONF_UAID,
     DOMAIN,
@@ -117,6 +118,7 @@ class YoLinkHomeStore:
     home_instance: YoLinkHome
     device_coordinators: dict[str, YoLinkCoordinator]
     home_id: str
+    ignored_devices: set[str]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -152,8 +154,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if (parent_id := device.get_paired_device_id()) is not None:
             device_pairing_mapping[parent_id] = device.device_id
 
+    ignored_devices = set(entry.options.get(CONF_IGNORED_DEVICES, []))
+
     # Create device coordinators
     for device in yolink_home.get_devices():
+        # Skip devices the user deleted from Home Assistant
+        if device.device_id in ignored_devices:
+            continue
+
         # Skip unsupported remoters
         if (
             device.device_type == ATTR_DEVICE_SMART_REMOTER
@@ -178,7 +186,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Store data
     hass.data[DOMAIN][entry.entry_id] = YoLinkHomeStore(
-        yolink_home, device_coordinators, home_id
+        yolink_home, device_coordinators, home_id, ignored_devices
     )
 
     # Migrate legacy device identifiers and clean up devices no longer
@@ -230,7 +238,59 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_yolink_unload)
     )
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
+    return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload when a deleted device is restored from the options flow.
+
+    Deleting a device only adds to the ignore list and needs no reload.
+    """
+    store: YoLinkHomeStore | None = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if store is None:
+        return
+    ignored = set(entry.options.get(CONF_IGNORED_DEVICES, []))
+    restored = store.ignored_devices - ignored
+    store.ignored_devices = ignored
+    if restored:
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _device_id_from_entry(
+    device_entry: dr.DeviceEntry, home_id: str | None
+) -> str | None:
+    """Return the YoLink device id behind a device registry entry."""
+    for domain, identifier in device_entry.identifiers:
+        if domain == DOMAIN:
+            return identifier.removeprefix(f"{home_id}_") if home_id else identifier
+    return None
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, config_entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow the user to delete a device from the UI.
+
+    The device stays on the YoLink account, so remember it in the entry's
+    options and skip it on later setups; otherwise it would come back on the
+    next reload or restart.
+    """
+    device_id = _device_id_from_entry(
+        device_entry, config_entry.data.get(CONF_HOME_ID)
+    )
+    if device_id is None:
+        return True
+    ignored = list(config_entry.options.get(CONF_IGNORED_DEVICES, []))
+    if device_id not in ignored:
+        ignored.append(device_id)
+        hass.config_entries.async_update_entry(
+            config_entry,
+            options={**config_entry.options, CONF_IGNORED_DEVICES: ignored},
+        )
+    if (store := hass.data.get(DOMAIN, {}).get(config_entry.entry_id)) is not None:
+        store.device_coordinators.pop(device_id, None)
     return True
 
 

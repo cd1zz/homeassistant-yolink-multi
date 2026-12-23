@@ -120,6 +120,12 @@ This integration uses the domain `yolink_multi`, which is different from the off
 - ✅ No conflicts with existing YoLink setup
 - ✅ You could use OAuth2 for one home and UAC for another
 
+### Removing Devices
+
+Open a device's page and choose **Delete** to remove it from Home Assistant. The integration remembers it and skips it on later restarts, even if the device is still on your YoLink account. Devices that you remove from your YoLink account are cleaned up automatically on the next restart or reload.
+
+To bring a deleted device back, open the integration entry, select **Configure**, and untick it.
+
 ## Differences from Official Integration
 
 | Feature | Official YoLink | YoLink Multi-Home |
